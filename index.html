@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Там нямка💗</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:manipulation}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Сердце из признаний: я тебя люблю"></canvas>
+<script>
+const tg=window.Telegram&&Telegram.WebApp;
+if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#000000');tg.setBackgroundColor('#000000')}catch(e){}}
+
+const PHRASES=["I love you","Ich liebe dich","Je t'aime","Te amo","Ti amo","Eu te amo","愛してる","我爱你","사랑해","Σ' αγαπώ","ฉันรักเธอ","मैं तुमसे प्यार करता हूँ","Aku cinta kamu","Anh yêu em","Ik hou van jou","Jag älskar dig","Seni seviyorum","Kocham cię","Я тебе кохаю","Miluji tě","Szeretlek","Te iubesc","أحبك","אני אוהב אותך"];
+const MAIN="Я тебя люблю";
+const T_LINE=3500,T_FILL=5500,FADE=700;
+const c=document.getElementById('c'),g=c.getContext('2d');
+let W,H,D,dots,words,main,start;
+
+const font=s=>`700 ${s}px system-ui,Roboto,sans-serif`;
+function sprite(text,size,color,glow){
+  g.font=font(size);
+  const w=g.measureText(text).width,p=glow*2;
+  const s=document.createElement('canvas');
+  s.width=Math.ceil((w+p*2)*D);s.height=Math.ceil((size*1.8+p*2)*D);
+  const x=s.getContext('2d');
+  x.scale(D,D);x.font=font(size);x.textBaseline='middle';
+  x.fillStyle=color;x.shadowColor=color;x.shadowBlur=glow*D;
+  x.fillText(text,p,size*.9+p);
+  return {img:s,w,sw:s.width/D,sh:s.height/D};
+}
+function draw(s,x,y,a,k=1){
+  g.globalAlpha=a;
+  g.drawImage(s.img,x-s.sw*k/2,y-s.sh*k/2,s.sw*k,s.sh*k);
+}
+
+function build(){
+  D=Math.min(devicePixelRatio||1,3);
+  W=innerWidth;H=innerHeight;c.width=W*D;c.height=H*D;
+  const S=Math.min(W*.95/32,H*.78/29);
+  const fs=Math.max(7,S*.82);
+  // t=0 это верхняя выемка: контур начинается и замыкается в ней
+  const P=[];
+  for(let i=0;i<=720;i++){
+    const t=i/720*Math.PI*2;
+    const x=16*Math.sin(t)**3;
+    const y=13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t);
+    P.push([W/2+x*S,H/2-(y+2.5)*S]);
+  }
+  const L=[0];
+  for(let i=1;i<P.length;i++)L[i]=L[i-1]+Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);
+  const total=L[L.length-1],n=Math.round(total/(fs*.62));
+  const heart=sprite('♥',fs*.8,'#ff2d55',6);
+  dots=[];
+  for(let i=0,j=0;i<=n;i++){
+    const d=total*i/n;
+    while(j<L.length-2&&L[j+1]<d)j++;
+    const k=(d-L[j])/(L[j+1]-L[j]||1);
+    dots.push({x:P[j][0]+(P[j+1][0]-P[j][0])*k,y:P[j][1]+(P[j+1][1]-P[j][1])*k,s:heart});
+  }
+
+  let ms=S*3.1;
+  g.font=font(ms);
+  ms*=Math.min(1,W*.66/g.measureText(MAIN).width);
+  main={s:sprite(MAIN,ms,'#ffe8a3',18),x:W/2,y:H/2-S*1.5};
+  const box={l:W/2-main.s.w/2-fs*.6,r:W/2+main.s.w/2+fs*.6,t:main.y-ms,b:main.y+ms};
+
+  const spans=y=>{
+    const xs=[];
+    for(let i=1;i<P.length;i++){
+      const [ax,ay]=P[i-1],[bx,by]=P[i];
+      if((ay>y)!==(by>y))xs.push(ax+(y-ay)/(by-ay)*(bx-ax));
+    }
+    xs.sort((a,b)=>a-b);
+    const r=[];
+    for(let i=0;i+1<xs.length;i+=2)r.push([xs[i],xs[i+1]]);
+    return r;
+  };
+  const cross=(a,b)=>a.flatMap(([l,r])=>b.map(([m,q])=>[Math.max(l,m),Math.min(r,q)]).filter(v=>v[1]>v[0]));
+
+  let seed=7;
+  const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  words=[];
+  const ys=P.map(p=>p[1]),lh=fs*1.45;
+  for(let y=Math.min(...ys)+lh*.7;y<Math.max(...ys);y+=lh){
+    let iv=cross(cross(spans(y-fs*.55),spans(y)),spans(y+fs*.55))
+      .map(([l,r])=>[l+fs*.75,r-fs*.75]);
+    if(y+fs*.7>box.t&&y-fs*.7<box.b)
+      iv=iv.flatMap(([l,r])=>[[l,Math.min(r,box.l)],[Math.max(l,box.r),r]]);
+    for(const [l,r] of iv){
+      const row=[];let used=0;
+      for(let tries=0;tries<60;tries++){
+        const text=PHRASES[rnd()*PHRASES.length|0],size=fs*(.8+rnd()*.3);
+        g.font=font(size);
+        const w=g.measureText(text).width,gap=row.length?fs*.5:0;
+        if(used+gap+w<=r-l){row.push({text,size,w});used+=gap+w;}
+      }
+      if(!row.length)continue;
+      const extra=(r-l-used)/(row.length+1);
+      let x=l+extra;
+      for(const it of row){
+        const cx=x+it.w/2;
+        let d=1e9;
+        for(let i=0;i<P.length;i+=4)d=Math.min(d,Math.hypot(P[i][0]-cx,P[i][1]-y));
+        words.push({x:cx,y,d,s:sprite(it.text,it.size,rnd()<.25?'#ff6b81':'#ff3b4e',5)});
+        x+=it.w+fs*.5+extra;
+      }
+    }
+  }
+  // сначала ближние к краю, потом к центру
+  words.sort((a,b)=>a.d-b.d);
+  words.forEach((w,i)=>w.at=i/words.length*T_FILL);
+}
+
+const clamp=v=>v<0?0:v>1?1:v;
+const ease=v=>v<.5?4*v*v*v:1-(-2*v+2)**3/2;
+const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function frame(now){
+  start??=now;
+  const t=still?1e7:now-start-300;
+  g.setTransform(D,0,0,D,0,0);
+  g.globalAlpha=1;g.fillStyle='#000';g.fillRect(0,0,W,H);
+  const head=ease(clamp(t/T_LINE))*(dots.length+4);
+  dots.forEach((p,i)=>{
+    const a=clamp((head-i)/4);
+    if(a)draw(p.s,p.x,p.y,a,1+(1-a)*.8);
+  });
+  for(const w of words){
+    const a=clamp((t-T_LINE-w.at)/FADE);
+    if(a)draw(w.s,w.x,w.y,a*.92,.85+.15*ease(a));
+  }
+  const m=t-T_LINE-T_FILL-FADE-200;
+  if(m>0){
+    const a=ease(clamp(m/1400));
+    const beat=m>1400&&!still?Math.max(0,Math.sin((m-1400)/220))**6*.05:0;
+    draw(main.s,main.x,main.y,a,.8+.2*a+beat);
+  }
+  requestAnimationFrame(frame);
+}
+let timer;
+addEventListener('resize',()=>{clearTimeout(timer);timer=setTimeout(build,200)});
+c.addEventListener('click',()=>start=null); // тап = повторить
+document.fonts.ready.then(()=>{build();requestAnimationFrame(frame)});
+</script>
+</body>
+</html>
